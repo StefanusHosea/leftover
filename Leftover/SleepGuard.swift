@@ -2,7 +2,8 @@ import Foundation
 import IOKit.pwr_mgt
 import ServiceManagement
 
-final class SleepGuard {
+// shortcut: unchecked, `connection` is only touched from the main thread and XPC callbacks; make it an actor if this grows.
+final class SleepGuard: @unchecked Sendable {
     private let daemon = SMAppService.daemon(plistName: "id.hosea.leftover.helper.plist")
     private var assertionIDs: [IOPMAssertionID] = []
     private var activity: NSObjectProtocol?
@@ -13,6 +14,28 @@ final class SleepGuard {
     var helperStatus: SMAppService.Status { daemon.status }
 
     func registerHelper() throws { try daemon.register() }
+
+    func unregisterHelper() async throws { try await daemon.unregister() }
+
+    /// After an app update launchd can keep a stale job that refuses the new binary (exit 78).
+    /// Boots that job out (asks for the admin password in the system dialog), then registers again.
+    /// Returns false if the user cancelled the dialog.
+    @MainActor
+    func repairHelper() async -> Bool {
+        connection?.invalidate()
+        connection = nil
+        let source = "do shell script \"/bin/launchctl bootout system/\(leftoverHelperMachName)\" with administrator privileges"
+        var error: NSDictionary?
+        NSAppleScript(source: source)?.executeAndReturnError(&error)
+        // -128 = cancelled. Any other error (e.g. the job was not loaded) is fine: register again anyway.
+        if (error?["NSAppleScriptErrorNumber"] as? Int) == -128 { return false }
+        try? daemon.register()
+        try? await Task.sleep(nanoseconds: 1_000_000_000)
+        return true
+    }
+
+    /// Asks the helper again, without taking the power assertions a second time.
+    func retryHelper() async -> Bool { await setSleepDisabled(true) }
 
     func openLoginItemsSettings() { SMAppService.openSystemSettingsLoginItems() }
 
@@ -79,7 +102,7 @@ final class SleepGuard {
 }
 
 /// Resumes a continuation exactly once, whichever of reply, error or timeout comes first.
-private final class OnceGate {
+private final class OnceGate: @unchecked Sendable {
     private var cont: CheckedContinuation<Bool, Never>?
     private let lock = NSLock()
     init(_ cont: CheckedContinuation<Bool, Never>) { self.cont = cont }

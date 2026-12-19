@@ -65,6 +65,9 @@ final class LeftoverModel: ObservableObject {
         }
         guard prepareHelper() else { return }
         sleepProtected = await sleep.begin()
+        if !sleepProtected, await sleep.repairHelper() {
+            sleepProtected = await sleep.retryHelper()
+        }
         if !sleepProtected {
             notice = "Could not keep the Mac awake with the lid closed. The alarm still works with the lid open."
         }
@@ -119,6 +122,25 @@ final class LeftoverModel: ObservableObject {
     private func screenUnlocked() {
         // Unlocking the Mac required Touch ID or the user password.
         if state == .alarming { disarm() }
+    }
+
+    /// Removes the helper registration so the next Activate sets it up from scratch.
+    func resetPermissions() {
+        guard state == .disarmed, !working else {
+            notice = "Deactivate Leftover before resetting permissions."
+            return
+        }
+        working = true
+        Task {
+            do {
+                try await sleep.unregisterHelper()
+                notice = "Permissions reset. Press Activate to set up the helper again."
+            } catch {
+                notice = "Reset failed: \(error.localizedDescription)"
+            }
+            needsApproval = false
+            working = false
+        }
     }
 
     // MARK: Helper setup

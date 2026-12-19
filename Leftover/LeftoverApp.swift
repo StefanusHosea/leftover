@@ -15,6 +15,8 @@ struct LeftoverApp: App {
             CommandMenu("Leftover") {
                 Button("Activate or Deactivate") { model.toggle() }
                     .keyboardShortcut("a", modifiers: [.command, .shift])
+                Divider()
+                Button("Reset Permissions") { model.resetPermissions() }
             }
         }
     }
