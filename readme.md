@@ -34,4 +34,4 @@ macOS 13 Ventura and later
 
 ---
 
-© [stefanus@hosea.id](mailto:stefanus@hosea.id)
+Codecrafted in Bali 🇮🇩 by[stefanus@hosea.id](mailto:stefanus@hosea.id)
